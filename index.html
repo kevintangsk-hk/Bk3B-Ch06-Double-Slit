@@ -1,0 +1,467 @@
+<!DOCTYPE html><html lang="en"><head><meta name="x-poe-datastore-behavior" content="local_only"><meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://code.jquery.com https://unpkg.com https://d3js.org https://threejs.org https://cdn.plot.ly https://stackpath.bootstrapcdn.com https://maps.googleapis.com https://cdn.tailwindcss.com https://ajax.googleapis.com https://kit.fontawesome.com https://cdn.datatables.net https://maxcdn.bootstrapcdn.com https://code.highcharts.com https://tako-static-assets-production.s3.amazonaws.com https://www.youtube.com https://fonts.googleapis.com https://fonts.gstatic.com https://pfst.cf2.poecdn.net https://puc.poecdn.net https://i.imgur.com https://wikimedia.org https://*.icons8.com https://*.giphy.com https://picsum.photos https://images.unsplash.com; frame-src 'self' https://www.youtube.com https://trytako.com; child-src 'self'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests; block-all-mixed-content;">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Double-Slit EM Wave Interference</title>
+    
+    <!-- Load Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Load React and ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin=""></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin=""></script>
+    
+    <!-- Load Babel to compile JSX in the browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Load MathJax for LaTeX math rendering -->
+    <script>
+      window.MathJax = {
+        tex: { inlineMath: [['\\(', '\\)']] }
+      };
+    </script>
+    <script id="MathJax-script" async="" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        // --- Icon Components ---
+        const IconPlay = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>;
+        const IconPause = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>;
+        const IconReset = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>;
+        const IconInfo = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>;
+        const IconEye = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>;
+        const IconEyeOff = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>;
+        const IconTarget = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>;
+        const IconMagnet = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11V7a8 8 0 0 1 16 0v4"></path><path d="M4 11h3v4H4z"></path><path d="M17 11h3v4h-3z"></path></svg>;
+
+        const DoubleSlitSimulation = () => {
+            const [separation, setSeparation] = useState(3);
+            const [wavelength, setWavelength] = useState(20);
+            const [speed, setSpeed] = useState(1);
+            const [isPlaying, setIsPlaying] = useState(true);
+            const [isMagnetic, setIsMagnetic] = useState(true);
+            
+            const [showNodalLines, setShowNodalLines] = useState(false);
+            const [showAntinodalLines, setShowAntinodalLines] = useState(true);
+            const [showFormulas, setShowFormulas] = useState(true);
+
+            const canvasRef = useRef(null);
+            const requestRef = useRef();
+            const timeRef = useRef(0);
+            
+            const canvasWidth = 500;
+            const canvasHeight = 350;
+            const startX = 50; // Barrier position
+            const screenX = canvasWidth - 60; // Screen position
+            const centerY = canvasHeight / 2;
+
+            const [pointP, setPointP] = useState({ x: 300, y: centerY - 40 });
+            const [isDragging, setIsDragging] = useState(false);
+
+            const s1 = { x: startX, y: centerY - (separation * wavelength) / 2 };
+            const s2 = { x: startX, y: centerY + (separation * wavelength) / 2 };
+            
+            const dist1 = Math.sqrt(Math.pow(pointP.x - s1.x, 2) + Math.pow(pointP.y - s1.y, 2));
+            const dist2 = Math.sqrt(Math.pow(pointP.x - s2.x, 2) + Math.pow(pointP.y - s2.y, 2));
+            const pathDiff = Math.abs(dist2 - dist1);
+            const ratio = pathDiff / wavelength;
+
+            useEffect(() => {
+                if (window.MathJax && window.MathJax.typesetPromise) {
+                    window.MathJax.typesetPromise();
+                }
+            }, [showFormulas]);
+
+            const drawHyperbola = useCallback((ctx, delta, color, dash) => {
+                const c = (separation * wavelength) / 2;
+                const a_hyp = delta / 2;
+
+                if (a_hyp > c) return;
+
+                ctx.strokeStyle = color;
+                ctx.setLineDash(dash);
+                ctx.lineWidth = 2;
+
+                if (a_hyp === 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(startX, centerY);
+                    ctx.lineTo(canvasWidth, centerY);
+                    ctx.stroke();
+                    return;
+                }
+
+                const b = Math.sqrt(c * c - a_hyp * a_hyp);
+                const maxT = 3;
+                const step = 0.05;
+
+                // Upper branch (d1 < d2)
+                ctx.beginPath();
+                for (let t = 0; t <= maxT; t += step) {
+                    const y = centerY - a_hyp * Math.cosh(t);
+                    const x = startX + b * Math.sinh(t);
+                    if (t === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                // Lower branch (d1 > d2)
+                ctx.beginPath();
+                for (let t = 0; t <= maxT; t += step) {
+                    const y = centerY + a_hyp * Math.cosh(t);
+                    const x = startX + b * Math.sinh(t);
+                    if (t === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }, [startX, centerY, separation, wavelength, canvasWidth]);
+
+            const renderFrame = useCallback(() => {
+                const canvas = canvasRef.current;
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                const width = canvas.width;
+                const height = canvas.height;
+
+                if (isPlaying) {
+                    timeRef.current += 0.05 * speed;
+                }
+                const t = timeRef.current;
+                const k = (2 * Math.PI) / wavelength;
+
+                const imageData = ctx.createImageData(width, height);
+                const data = imageData.data;
+
+                // Draw wave propagation
+                for (let y = 0; y < height; y++) {
+                    for (let x = 0; x < width; x++) {
+                        if (x < startX) {
+                            // Behind the barrier: dark
+                            const index = (y * width + x) * 4;
+                            data[index] = 10; data[index + 1] = 10; data[index + 2] = 15; data[index + 3] = 255;
+                            continue;
+                        }
+
+                        const dx1 = x - s1.x; const dy1 = y - s1.y;
+                        const d1 = Math.sqrt(dx1 * dx1 + dy1 * dy1);
+
+                        const dx2 = x - s2.x; const dy2 = y - s2.y;
+                        const d2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+
+                        const amp1 = d1 === 0 ? 0 : Math.sin(k * d1 - t) * (25 / Math.sqrt(d1));
+                        const amp2 = d2 === 0 ? 0 : Math.sin(k * d2 - t) * (25 / Math.sqrt(d2));
+                        
+                        let totalAmp = amp1 + amp2;
+                        let intensity = 128 + totalAmp * 30;
+                        intensity = Math.max(0, Math.min(255, intensity));
+                        
+                        const index = (y * width + x) * 4;
+                        // Red laser theme
+                        data[index] = Math.min(255, intensity);     // R
+                        data[index + 1] = Math.min(255, intensity * 0.1); // G
+                        data[index + 2] = Math.min(255, intensity * 0.1); // B
+                        data[index + 3] = 255;
+                    }
+                }
+
+                ctx.putImageData(imageData, 0, 0);
+
+                // Draw Barrier
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(startX - 10, 0, 10, height);
+                // Slits (gaps in barrier)
+                ctx.fillStyle = '#000';
+                ctx.fillRect(startX - 11, s1.y - 5, 12, 10);
+                ctx.fillRect(startX - 11, s2.y - 5, 12, 10);
+
+                // Draw Screen
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(screenX, 0);
+                ctx.lineTo(screenX, height);
+                ctx.stroke();
+
+                // Draw Intensity Profile on Screen
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let y = 0; y < height; y++) {
+                    const d1 = Math.sqrt(Math.pow(screenX - s1.x, 2) + Math.pow(y - s1.y, 2));
+                    const d2 = Math.sqrt(Math.pow(screenX - s2.x, 2) + Math.pow(y - s2.y, 2));
+                    const pd = Math.abs(d2 - d1);
+                    // Intensity I = I_max * cos^2(pi * pd / lambda)
+                    const I = Math.pow(Math.cos(Math.PI * pd / wavelength), 2);
+                    const graphX = screenX + I * 40; // Scale intensity for visualization
+                    if (y === 0) ctx.moveTo(graphX, y);
+                    else ctx.lineTo(graphX, y);
+                }
+                ctx.stroke();
+
+                // Draw Lines
+                if (showAntinodalLines) {
+                    for (let m = 0; m <= Math.ceil(separation); m++) {
+                        drawHyperbola(ctx, m * wavelength, 'rgba(255, 255, 255, 0.5)', []);
+                    }
+                }
+
+                if (showNodalLines) {
+                    for (let m = 0; m <= Math.ceil(separation); m++) {
+                        drawHyperbola(ctx, (m + 0.5) * wavelength, 'rgba(156, 163, 175, 0.5)', [5, 5]);
+                    }
+                }
+
+                // Draw Point P and lines to it
+                ctx.setLineDash([]); 
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(s1.x, s1.y); ctx.lineTo(pointP.x, pointP.y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(s2.x, s2.y); ctx.lineTo(pointP.x, pointP.y); ctx.stroke();
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath(); ctx.arc(pointP.x, pointP.y, 6, 0, 2 * Math.PI); ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.font = '12px sans-serif';
+                ctx.fillText('P', pointP.x - 4, pointP.y + 4);
+
+                requestRef.current = requestAnimationFrame(renderFrame);
+            }, [isPlaying, wavelength, separation, pointP, showNodalLines, showAntinodalLines, speed, s1.x, s1.y, s2.x, s2.y, drawHyperbola]);
+
+            useEffect(() => {
+                requestRef.current = requestAnimationFrame(renderFrame);
+                return () => cancelAnimationFrame(requestRef.current);
+            }, [renderFrame]);
+
+            const handlePointerDown = (e) => {
+                const rect = canvasRef.current.getBoundingClientRect();
+                const scaleX = canvasWidth / rect.width;
+                const scaleY = canvasHeight / rect.height;
+                const x = (e.clientX - rect.left) * scaleX;
+                const y = (e.clientY - rect.top) * scaleY;
+                
+                if (Math.sqrt(Math.pow(x - pointP.x, 2) + Math.pow(y - pointP.y, 2)) < 30) {
+                    setIsDragging(true);
+                }
+            };
+
+            const handlePointerMove = (e) => {
+                if (!isDragging) return;
+                const rect = canvasRef.current.getBoundingClientRect();
+                const scaleX = canvasWidth / rect.width;
+                const scaleY = canvasHeight / rect.height;
+                
+                let rawX = (e.clientX - rect.left) * scaleX;
+                let rawY = (e.clientY - rect.top) * scaleY;
+                
+                rawX = Math.max(startX, Math.min(screenX, rawX)); // Constrain between barrier and screen
+                rawY = Math.max(0, Math.min(canvasHeight, rawY));
+
+                // Magnetic Snapping Logic (Rotated for vertical sources)
+                if (isMagnetic) {
+                    const d1 = Math.sqrt(Math.pow(rawX - s1.x, 2) + Math.pow(rawY - s1.y, 2));
+                    const d2 = Math.sqrt(Math.pow(rawX - s2.x, 2) + Math.pow(rawY - s2.y, 2));
+                    const currentRatio = Math.abs(d2 - d1) / wavelength;
+                    
+                    const targetRatio = Math.round(currentRatio * 2) / 2;
+                    const targetDelta = targetRatio * wavelength;
+                    
+                    const c = (separation * wavelength) / 2;
+                    const a_hyp = targetDelta / 2;
+                    
+                    if (a_hyp < c) {
+                        const b = Math.sqrt(c * c - a_hyp * a_hyp);
+                        const dx = rawX - startX;
+                        
+                        let dy = 0;
+                        if (a_hyp !== 0) {
+                            dy = a_hyp * Math.sqrt(1 + (dx * dx) / (b * b));
+                        }
+                        
+                        const snapY = d1 < d2 ? centerY - dy : centerY + dy;
+                        
+                        if (Math.abs(rawY - snapY) < 20) {
+                            rawY = snapY;
+                        }
+                    }
+                }
+
+                setPointP({ x: rawX, y: rawY });
+            };
+
+            const handlePointerUp = () => setIsDragging(false);
+
+            return (
+                <div className="min-h-screen p-4 font-sans">
+                    <div className="max-w-6xl mx-auto space-y-6">
+                        <header className="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                            <div>
+                                <h1 className="text-2xl font-bold text-red-400">Double-Slit EM Interference</h1>
+                                <p className="text-slate-400">Young's double-slit experiment with electromagnetic waves.</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <button onClick={() => setIsMagnetic(!isMagnetic)} className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${isMagnetic ? 'bg-amber-500/20 text-amber-400 border border-amber-500/50' : 'bg-slate-700 text-slate-300 border border-slate-600 hover:bg-slate-600'}`}>
+                                    <IconMagnet /> {isMagnetic ? 'Magnet On' : 'Magnet Off'}
+                                </button>
+                                <button onClick={() => setShowFormulas(!showFormulas)} className="flex items-center gap-2 px-4 py-2 bg-blue-500/20 text-blue-400 rounded-lg hover:bg-blue-500/30 transition border border-blue-500/50">
+                                    <IconInfo /> Formulas
+                                </button>
+                            </div>
+                        </header>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="lg:col-span-2 space-y-4">
+                                <div className="bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700 flex flex-col items-center">
+                                    <div 
+                                        className="relative cursor-crosshair touch-none rounded-lg overflow-hidden border border-slate-600 shadow-inner w-full bg-black"
+                                        style={{ maxWidth: 600, aspectRatio: `${canvasWidth}/${canvasHeight}` }}
+                                        onPointerDown={handlePointerDown}
+                                        onPointerMove={handlePointerMove}
+                                        onPointerUp={handlePointerUp}
+                                        onPointerLeave={handlePointerUp}
+                                    >
+                                        <canvas 
+                                            ref={canvasRef} 
+                                            width={canvasWidth} 
+                                            height={canvasHeight}
+                                            className="w-full h-full"
+                                        />
+                                    </div>
+                                    
+                                    <div className="flex flex-wrap items-center justify-center gap-4 mt-6 w-full">
+                                        <button onClick={() => setIsPlaying(!isPlaying)} className="p-3 bg-red-600 text-white rounded-full hover:bg-red-500 transition shadow-md">
+                                            {isPlaying ? <IconPause /> : <IconPlay />}
+                                        </button>
+                                        <button onClick={() => { timeRef.current = 0; setPointP({ x: 300, y: centerY - 40 }); }} className="p-3 bg-slate-700 text-slate-300 rounded-full hover:bg-slate-600 transition shadow-sm">
+                                            <IconReset />
+                                        </button>
+                                        
+                                        <div className="h-8 w-px bg-slate-600 mx-2"></div>
+                                        
+                                        <button 
+                                            onClick={() => setShowAntinodalLines(!showAntinodalLines)} 
+                                            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition border ${showAntinodalLines ? 'bg-slate-700 border-slate-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`}
+                                        >
+                                            {showAntinodalLines ? <IconEye /> : <IconEyeOff />} 
+                                            Maxima (Bright)
+                                        </button>
+
+                                        <button 
+                                            onClick={() => setShowNodalLines(!showNodalLines)} 
+                                            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition border ${showNodalLines ? 'bg-slate-700 border-slate-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`}
+                                        >
+                                            {showNodalLines ? <IconEye /> : <IconEyeOff />} 
+                                            Minima (Dark)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                                    <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-slate-200">
+                                        <span className="text-yellow-400"><IconTarget /></span> Observation Point P
+                                    </h3>
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                        <div className="p-3 bg-slate-900 rounded-lg border border-slate-700">
+                                            <span className="text-slate-400 block mb-1">Distance s₁</span>
+                                            <span className="font-mono font-medium">{dist1.toFixed(1)} nm</span>
+                                        </div>
+                                        <div className="p-3 bg-slate-900 rounded-lg border border-slate-700">
+                                            <span className="text-slate-400 block mb-1">Distance s₂</span>
+                                            <span className="font-mono font-medium">{dist2.toFixed(1)} nm</span>
+                                        </div>
+                                        <div className="p-3 bg-slate-900 rounded-lg border border-slate-700">
+                                            <span className="text-slate-400 block mb-1">Path Diff Δ</span>
+                                            <span className="font-mono font-medium text-red-400">{pathDiff.toFixed(1)} nm</span>
+                                        </div>
+                                        <div className="p-3 bg-slate-900 rounded-lg border border-slate-700">
+                                            <span className="text-slate-400 block mb-1">Ratio Δ / λ</span>
+                                            <span className="font-mono font-medium text-amber-400">{ratio.toFixed(2)}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-6">
+                                <div className="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 space-y-6">
+                                    <h3 className="text-lg font-semibold border-b border-slate-700 pb-2">Controls</h3>
+                                    
+                                    <div>
+                                        <label className="flex justify-between text-sm font-medium text-slate-300 mb-2">
+                                            <span>Wavelength (λ)</span>
+                                            <span>{wavelength} nm (scaled)</span>
+                                        </label>
+                                        <input 
+                                            type="range" min="10" max="40" step="1" 
+                                            value={wavelength} onChange={(e) => setWavelength(parseFloat(e.target.value))}
+                                            className="w-full accent-red-500"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="flex justify-between text-sm font-medium text-slate-300 mb-2">
+                                            <span>Slit Separation (a)</span>
+                                            <span>{separation.toFixed(1)} λ</span>
+                                        </label>
+                                        <input 
+                                            type="range" min="1" max="8" step="0.5" 
+                                            value={separation} onChange={(e) => setSeparation(parseFloat(e.target.value))}
+                                            className="w-full accent-red-500"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="flex justify-between text-sm font-medium text-slate-300 mb-2">
+                                            <span>Animation Speed</span>
+                                            <span>{speed.toFixed(1)}x</span>
+                                        </label>
+                                        <input 
+                                            type="range" min="0.1" max="3" step="0.1" 
+                                            value={speed} onChange={(e) => setSpeed(parseFloat(e.target.value))}
+                                            className="w-full accent-red-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                {showFormulas && (
+                                    <div className="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 space-y-4 text-sm">
+                                        <h3 className="text-lg font-semibold border-b border-slate-700 pb-2">Physics Principles</h3>
+                                        
+                                        <div className="space-y-2">
+                                            <h4 className="font-semibold text-slate-200">Path Difference (\(\Delta\))</h4>
+                                            <p className="text-slate-400">Difference in distance from the two slits to point P:</p>
+                                            <div className="bg-slate-900 p-2 rounded text-center overflow-x-auto border border-slate-700">
+                                                \(\Delta = |s_2 - s_1| \approx a \sin(\theta)\)
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <h4 className="font-semibold text-slate-200">Bright Fringes (Maxima)</h4>
+                                            <p className="text-slate-400">Constructive interference occurs when waves arrive in phase:</p>
+                                            <div className="bg-slate-900 p-2 rounded text-center overflow-x-auto border border-slate-700">
+                                                \(\Delta = m\lambda \quad (m = 0, 1, 2, \dots)\)
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <h4 className="font-semibold text-slate-200">Dark Fringes (Minima)</h4>
+                                            <p className="text-slate-400">Destructive interference occurs when waves arrive out of phase:</p>
+                                            <div className="bg-slate-900 p-2 rounded text-center overflow-x-auto border border-slate-700">
+                                                \(\Delta = (m + \frac{1}{2})\lambda \quad (m = 0, 1, 2, \dots)\)
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<DoubleSlitSimulation />);
+    </script>
+
+
+</body></html>
